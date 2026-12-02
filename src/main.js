@@ -1,31 +1,18 @@
-const { app, autoUpdater, BrowserWindow, Menu, dialog, ipcMain, Tray, nativeImage, Notification } = require('electron')
+const { app, BrowserWindow, Menu, dialog, Tray, nativeImage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
-const { updateElectronApp, UpdateSourceType } = require('update-electron-app');
 const Store = require('electron-store').default;
-const Database = require('better-sqlite3')
-const dbPath = path.join(app.getPath('userData'), 'tasks.db')
-const db = new Database(dbPath)
-
-db.exec(`
-  CREATE TABLE IF NOT EXISTS tasks (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    title       TEXT NOT NULL,
-    status      TEXT NOT NULL DEFAULT 'To Do',
-    priority    TEXT NOT NULL DEFAULT 'Medium',
-    notes       TEXT NOT NULL DEFAULT '',
-    createdAt   INTEGER NOT NULL,
-    updatedAt   INTEGER NOT NULL
-  )
-`)
+const { db, taskStore, VALID_PRIORITY, VALID_STATUS } = require('./database');
+const { registerIpcHandlers } = require('./ipc');
+const { createUpdater } = require('./updater');
 
 // Create a store instance for managing application settings.
 const settingsStore = new Store({
   name: 'settings',
   defaults: {
     windowState: { width: 800, height: 623 },
-    activeFilter: 'All'
-  }
+    activeFilter: 'All',
+  },
 });
 
 // Handle creating/removing shortcuts on Windows when installing/uninstalling.
@@ -37,11 +24,11 @@ if (require('electron-squirrel-startup')) {
 // IMPORTANT: must be module-scope — a local variable would be GC'd silently.
 let mainWindow = null;
 let addWindow = null;
-let editWindow = null;  // NEW in v3
+let editWindow = null; // NEW in v3
 let detailWindow = null;
-let tray = null;  // NEW in v3 — module-scope prevents the GC footgun - GC footgun is when the tray gets garbage collected if not referenced.
+let tray = null; // NEW in v3 — module-scope prevents the GC footgun - GC footgun is when the tray gets garbage collected if not referenced.
 let activePriorityFilter = 'All';
-let updateState = { status: 'idle' };
+const updater = createUpdater({ app, getMainWindow: () => mainWindow });
 
 const validStatusFilters = new Set(['all', 'To Do', 'In Progress', 'Done']);
 
@@ -51,24 +38,10 @@ function saveWindowSize(window, settingsKey) {
   settingsStore.set(settingsKey, { width, height });
 }
 
-function publishUpdateState(status) {
-  updateState = { status };
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('updates:state', updateState);
-  }
-}
-
-autoUpdater.on('update-available', () => publishUpdateState('available'));
-autoUpdater.on('update-not-available', () => publishUpdateState('idle'));
-autoUpdater.on('update-downloaded', () => publishUpdateState('downloaded'));
-autoUpdater.on('error', error => console.error('[updater] Update check failed:', error));
-
 // ── Helper: push current task list to the main window ─────────────────────────
 function pushTasksToRenderer() {
   console.time('tasks:get');
-  const allTasks = db.prepare(
-    'SELECT * FROM tasks ORDER BY createdAt DESC'
-  ).all()
+  const allTasks = taskStore.getAll();
   console.timeEnd('tasks:get');
 
   if (mainWindow) {
@@ -82,9 +55,7 @@ function pushTasksToRenderer() {
 }
 
 function getIncompleteCount() {
-  return db.prepare(
-    "SELECT COUNT(*) AS cnt FROM tasks WHERE status != 'Done'"
-  ).get().cnt;
+  return taskStore.getIncompleteCount();
 }
 
 function refreshTray() {
@@ -92,16 +63,17 @@ function refreshTray() {
 
   tray.setToolTip(`Task Manager - ${getIncompleteCount()} incomplete`);
 
-  const taskStatusCounts = db.prepare(`
-    SELECT
-      EXISTS(SELECT 1 FROM tasks WHERE status = 'Done') AS hasDoneTasks,
-      EXISTS(SELECT 1 FROM tasks WHERE status != 'Done') AS hasIncompleteTasks
-  `).get();
+  const taskStatusCounts = taskStore.getTrayStatusCounts();
 
   const contextMenu = Menu.buildFromTemplate([
     {
       label: 'Show Tasks',
-      click: () => { if (mainWindow) { mainWindow.show(); mainWindow.focus(); } },
+      click: () => {
+        if (mainWindow) {
+          mainWindow.show();
+          mainWindow.focus();
+        }
+      },
     },
     { type: 'separator' },
     {
@@ -120,9 +92,7 @@ function refreshTray() {
 
         if (confirm.response !== 0) return;
 
-        db.prepare(
-          "UPDATE tasks SET status='Done', updatedAt=? WHERE status != 'Done'"
-        ).run(Date.now());
+        taskStore.markAllDone();
 
         pushTasksToRenderer();
       },
@@ -143,9 +113,7 @@ function refreshTray() {
 
         if (confirm.response !== 0) return;
 
-        db.prepare(
-          "DELETE FROM tasks WHERE status = 'Done'"
-        ).run();
+        taskStore.deleteDone();
 
         pushTasksToRenderer();
       },
@@ -157,41 +125,7 @@ function refreshTray() {
   tray.setContextMenu(contextMenu);
 }
 
-// ── IPC Handlers ──────────────────────────────────────────────────────────────
-
-// ── Carried forward from v2 ───────────────────────────────────────────────────
-
-// Return the full task list
-ipcMain.handle('tasks:get', () => {
-  return db.prepare('SELECT * FROM tasks ORDER BY createdAt DESC').all()
-});
-
-ipcMain.handle('updates:get-state', () => updateState);
-ipcMain.handle('updates:install', (event) => {
-  if (event.sender !== mainWindow?.webContents || updateState.status !== 'downloaded') {
-    return false;
-  }
-
-  autoUpdater.quitAndInstall();
-  return true;
-});
-
-// Open the add window
-ipcMain.handle('window:open-add', () => { createAddWindow(); });
-
-// Close the add window
-ipcMain.handle('window:close-add', () => {
-  if (addWindow) addWindow.close();
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.show();
-    mainWindow.focus();
-  }
-});
-
 // Validation constants for task properties
-const VALID_PRIORITY = ['Low', 'Medium', 'High']
-const VALID_STATUS = ['To Do','In Progress','Done']
-
 // Verfies tasks json files match the approved fields
 function sanitiseTasks(parsed) {
   if (!Array.isArray(parsed)) {
@@ -200,7 +134,7 @@ function sanitiseTasks(parsed) {
 
   const seenIds = new Set();
 
-  return parsed.map(task => {
+  return parsed.map((task) => {
     if (!task || typeof task !== 'object' || Array.isArray(task)) {
       throw new Error('Each task must be an object.');
     }
@@ -212,13 +146,11 @@ function sanitiseTasks(parsed) {
     seenIds.add(id);
 
     const now = Date.now();
-    const createdAt = Number.isSafeInteger(task.createdAt) && task.createdAt >= 0
-      ? task.createdAt
-      : now;
+    const createdAt =
+      Number.isSafeInteger(task.createdAt) && task.createdAt >= 0 ? task.createdAt : now;
 
-    const updatedAt = Number.isSafeInteger(task.updatedAt) && task.updatedAt >= 0
-      ? task.updatedAt
-      : createdAt;
+    const updatedAt =
+      Number.isSafeInteger(task.updatedAt) && task.updatedAt >= 0 ? task.updatedAt : createdAt;
 
     const notes = task.notes === undefined ? '' : task.notes;
 
@@ -233,326 +165,53 @@ function sanitiseTasks(parsed) {
       status: VALID_STATUS.includes(task.status) ? task.status : 'To Do',
       notes,
       createdAt,
-      updatedAt
+      updatedAt,
     };
   });
 }
 
-const insertTask = db.prepare(
-  'INSERT INTO tasks (id,title,status,priority,notes,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?)'
-);
-
-const insertTasks = db.transaction((records) => {
-  for (const task of records) {
-    insertTask.run(
-      task.id,
-      task.title,
-      task.status,
-      task.priority,
-      task.notes,
-      task.createdAt,
-      task.updatedAt
-    );
-  }
-});
-
-const replaceTasks = db.transaction((records) => {
-  db.prepare('DELETE FROM tasks').run();
-  insertTasks(records);
-});
-
-// Add a new task
-ipcMain.handle('tasks:add', (_event, task) => {
-  // Validate the task object before adding it
-  if (!task || typeof task !== 'object' || Array.isArray(task)) return null;
-  
-  if (typeof task.title !== 'string' // Title must be a string
-      || task.title.trim().length === 0 // Title cannot be empty
-      || task.title.length > 120 // Maximum title length is 120 characters
-      || !VALID_PRIORITY.includes(task.priority) // Priority must be one of the valid options
-      || !VALID_STATUS.includes(task.status))// Status must be one of the valid options
-    return null
-
-  // Create a new task object with validated properties
-  const now = Date.now();
-
-  // Insert the new task into the database and retrieve it
-  console.time('tasks:add');
-  const info = db.prepare(
-   'INSERT INTO tasks (title,status,priority,notes,createdAt,updatedAt) VALUES (?,?,?,?,?,?)'
-  ).run(task.title, task.status, task.priority, '', now, now);
-  console.timeEnd('tasks:add');
-
-  // Retrieve the newly inserted task from the database
-  const newTask = db.prepare('SELECT * FROM tasks WHERE id = ?').get(info.lastInsertRowid)
-
-  pushTasksToRenderer();
-  return newTask;
-});
-
-// ── NEW in v3 — Edit / Delete ─────────────────────────────────────────────────
-
-// Open the edit window for a specific task
-ipcMain.handle('window:open-edit', (_event, taskId) => {
-  createEditWindow(taskId);
-});
-
-// Close the edit window
-ipcMain.handle('window:close-edit', () => { if (editWindow) editWindow.close(); });
-
-// Return a single task by id (used by the edit window to pre-fill the form)
-ipcMain.handle('tasks:getOne', (_event, taskId) => {
-  if (!Number.isSafeInteger(taskId) || taskId <= 0) return null;
-  return db.prepare('SELECT * FROM tasks WHERE id = ?').get(taskId) ?? null;
-});
-
-ipcMain.handle('window:open-detail', (_event, taskId) => {
-  createDetailWindow(taskId);
-});
-
-// Gives the detail window a dedicated IPC request by task ID and returns the full object
-ipcMain.handle('tasks:getDetail', (_event, taskId) => {
-  if (!Number.isSafeInteger(taskId) || taskId <= 0) return null;
-  const task = db.prepare(
-    'SELECT * FROM tasks WHERE id = ?'
-  ).get(taskId) ?? null;
-
-  return task;
-});
-
-// Validates in main, updates only notes and updatedAt
-ipcMain.handle('tasks:updateNotes', (_event, taskId, notes) => {
-  if (!Number.isInteger(taskId) || taskId <= 0
-      || typeof notes !== 'string' || notes.length > 500) {
-    return null;
-  }
-
-  db.prepare(
-    'UPDATE tasks SET notes=?, updatedAt=? WHERE id=?'
-  ).run(notes, Date.now(), taskId);
-
-  const task = db.prepare(
-    'SELECT * FROM tasks WHERE id = ?'
-  ).get(taskId);
-
-  if (!task) return null;
-
-  pushTasksToRenderer();
-  return task;
-});
-
-// Save edits to an existing task
-ipcMain.handle('tasks:update', (_event, updated) => {
-  if (!updated
-    || typeof updated !== 'object'
-    || Array.isArray(updated)
-    || typeof updated.title !== 'string'
-    || !Number.isInteger(updated.id)
-    || updated.id <= 0
-    || updated.title.trim().length === 0
-    || updated.title.length > 120
-    || !VALID_PRIORITY.includes(updated.priority)
-    || !VALID_STATUS.includes(updated.status)
-  ) {
-    return null;
-  }
-
-  const updateResult = db.prepare(
-    'UPDATE tasks SET title=?,status=?,priority=?,updatedAt=? WHERE id=?'
-  ).run(
-    updated.title,
-    updated.status,
-    updated.priority,
-    Date.now(),
-    updated.id
-  );
-  if (updateResult.changes === 0) return null;
-
-  const result = db.prepare(
-    'SELECT * FROM tasks WHERE id = ?'
-  ).get(updated.id);
-
-  pushTasksToRenderer();
-  refreshTray();
-  return result;
-});
-
-ipcMain.handle('tasks:cycleStatus', (_event, taskId) => {
-  if (!Number.isSafeInteger(taskId) || taskId <= 0) return null;
-  const task = db.prepare(
-    'SELECT * FROM tasks WHERE id = ?'
-  ).get(taskId)
-
-  if (!task) return null;
-
-  const next = VALID_STATUS[(VALID_STATUS.indexOf(task.status) + 1) % VALID_STATUS.length]
-  db.prepare(
-    'UPDATE tasks SET status=?,updatedAt=? WHERE id=?'
-  ).run(next, Date.now(), taskId);
-
-  const cycled = db.prepare(
-    'SELECT * FROM tasks WHERE id = ?'
-  ).get(taskId);
-
-  if (cycled.status === 'Done') {
-    new Notification(
-      { title: 'Task complete', body: cycled.title }
-    ).show();
-  }
-
-  pushTasksToRenderer();
-  refreshTray();
-  return cycled;
-});
-
-ipcMain.handle('tasks:clearAll', async () => {
-  const result = await dialog.showMessageBox(mainWindow, {
-    type: 'warning',
-    title: 'Clear All Tasks',
-    message: 'Clear every task?',
-    detail: 'This action cannot be undone.',
-    buttons: ['Clear All', 'Cancel'],
-    defaultId: 1,
-    cancelId: 1,
-  });
-
-  if (result.response !== 0) return false;
-
-  db.prepare(
-    'DELETE FROM tasks'
-  ).run()
-
-  pushTasksToRenderer();
-  return true;
-});
-
-// Delete a task — after native confirmation dialog in main
-ipcMain.handle('tasks:delete', async (_event, taskId) => {
-  if (!Number.isSafeInteger(taskId) || taskId <= 0) return false;
-  const task = db.prepare(
-    'SELECT * FROM tasks WHERE id = ?'
-  ).get(taskId);
-
-  if (!task) return false;
-
-  // dialog.showMessageBox runs in main (dialog module is main-process only)
-  const result = await dialog.showMessageBox(mainWindow, {
-    type: 'warning',
-    title: 'Delete Task',
-    message: `Delete "${task.title}"?`,
-    detail: 'This action cannot be undone.',
-    buttons: ['Delete', 'Cancel'],
-    defaultId: 1,   // Cancel is the safe default — Enter key triggers it
-    cancelId: 1,   // Esc key also maps to Cancel
-  });
-
-  if (result.response !== 0) return false;   // 0 = Delete button
-
-  db.prepare(
-    'DELETE FROM tasks WHERE id = ?'
-  ).run(taskId)
-
-  pushTasksToRenderer();
-  refreshTray();
-  return true;
-});
-
-// ── NEW in v3 — Context menu on a task card ───────────────────────────────────
-// The renderer CANNOT call Menu.buildFromTemplate directly (renderer-process
-// restriction). It invokes this handler; main builds the menu and calls
-// menu.popup() — different from Menu.setApplicationMenu() which replaces the
-// global menu bar.
-ipcMain.handle('menu:showTaskContext', (_event, taskId) => {
-  if (!Number.isSafeInteger(taskId) || taskId <= 0) return false;
-  const task = db.prepare('SELECT * FROM tasks WHERE id = ?').get(taskId);
-  if (!task) return false;
-
-  const menu = Menu.buildFromTemplate([
-    {
-      label: 'Edit Task',
-      click: () => { createEditWindow(taskId); }
-    },
-    { type: 'separator' },
-    {
-      label: `Delete "${task.title}"`,
-      click: async () => {
-        const result = await dialog.showMessageBox(mainWindow, {
-          type: 'warning',
-          title: 'Delete Task',
-          message: `Delete "${task.title}"?`,
-          detail: 'This action cannot be undone.',
-          buttons: ['Delete', 'Cancel'],
-          defaultId: 1,
-          cancelId: 1,
-        });
-        if (result.response === 0) {
-          const result = db.prepare(
-            'DELETE FROM tasks WHERE id = ?'
-          ).run(taskId);
-
-          if (result.changes > 0) pushTasksToRenderer();
-        }
-      }
-    },
-  ]);
-
-  // popup() positions the menu under the cursor in the window.
-  // setApplicationMenu() would replace the entire menu bar — NOT what we want here.
-  menu.popup({ window: mainWindow });
-});
-
-// ── NEW in v3 — File dialogs ──────────────────────────────────────────────────
-
-// Open a JSON file and load tasks from it
-ipcMain.handle('dialog:openFile', async () => {
+async function openTasksFile() {
   const result = await dialog.showOpenDialog(mainWindow, {
     properties: ['openFile'],
     filters: [{ name: 'JSON Files', extensions: ['json'] }],
   });
   if (result.canceled || result.filePaths.length === 0) return false;
-  try {
-    const loaded = JSON.parse(
-      fs.readFileSync(result.filePaths[0], 'utf8')
-    );
-    replaceTasks(sanitiseTasks(loaded));
 
+  try {
+    const loaded = JSON.parse(fs.readFileSync(result.filePaths[0], 'utf8'));
+    taskStore.replaceAll(sanitiseTasks(loaded));
     pushTasksToRenderer();
     return true;
-
-  } catch (err) {
-    dialog.showMessageBox(mainWindow, {
-      type: 'error', message: 'Could not read file', detail: err.message,
+  } catch (error) {
+    await dialog.showMessageBox(mainWindow, {
+      type: 'error',
+      message: 'Could not read file',
+      detail: error.message,
     });
     return false;
   }
-});
+}
 
-// Save current tasks to a JSON file
-ipcMain.handle('dialog:saveFile', async () => {
+async function saveTasksFile() {
   const result = await dialog.showSaveDialog(mainWindow, {
     defaultPath: 'tasks.json',
     filters: [{ name: 'JSON Files', extensions: ['json'] }],
   });
   if (result.canceled || !result.filePath) return false;
-  try {
-    const taskRows = db.prepare(
-      'SELECT * FROM tasks ORDER BY createdAt DESC'
-    ).all();
 
+  try {
+    const taskRows = taskStore.getAll();
     fs.writeFileSync(result.filePath, JSON.stringify(taskRows, null, 2), 'utf8');
     return true;
-  } catch (err) {
-    dialog.showMessageBox(mainWindow, {
-      type: 'error', message: 'Could not save file', detail: err.message,
+  } catch (error) {
+    await dialog.showMessageBox(mainWindow, {
+      type: 'error',
+      message: 'Could not save file',
+      detail: error.message,
     });
     return false;
   }
-});
-
-ipcMain.on('settings:saveFilter', (_event, filter) => {
-  if (!validStatusFilters.has(filter)) return;
-  settingsStore.set('activeFilter', filter);
-});
+}
 
 // ── Window creation ───────────────────────────────────────────────────────────
 
@@ -590,7 +249,7 @@ const createWindow = () => {
   mainWindow.webContents.on('did-finish-load', () => {
     pushTasksToRenderer();
     mainWindow.webContents.send('tasks:filter', activePriorityFilter);
-    mainWindow.webContents.send('updates:state', updateState);
+    mainWindow.webContents.send('updates:state', updater.getState());
 
     const activeFilter = settingsStore.get('activeFilter');
     if (validStatusFilters.has(activeFilter)) {
@@ -602,19 +261,24 @@ const createWindow = () => {
   // and hide to tray instead of quitting.
   mainWindow.on('close', (event) => {
     if (!app.isQuitting) {
-      event.preventDefault();  // cancel the close
-      mainWindow.hide();        // hide to tray
+      event.preventDefault(); // cancel the close
+      mainWindow.hide(); // hide to tray
     }
   });
 
   // 'closed' fires AFTER the window is destroyed — null the reference.
   // (Same pattern as v2, but now meaningful because hide-to-tray keeps
   // the window alive most of the time.)
-  mainWindow.on('closed', () => { mainWindow = null; });
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
 };
 
 function createAddWindow() {
-  if (addWindow) { addWindow.focus(); return; }
+  if (addWindow) {
+    addWindow.focus();
+    return;
+  }
   const savedSize = settingsStore.get('addWindowSize', {});
 
   addWindow = new BrowserWindow({
@@ -638,21 +302,29 @@ function createAddWindow() {
   addWindow.loadURL(ADD_WINDOW_WEBPACK_ENTRY);
   addWindow.on('resize', () => saveWindowSize(addWindow, 'addWindowSize'));
   addWindow.on('close', () => saveWindowSize(addWindow, 'addWindowSize'));
-  addWindow.on('closed', () => { addWindow = null; });
+  addWindow.on('closed', () => {
+    addWindow = null;
+  });
 }
 
 // NEW in v3: Edit window — pre-filled form for an existing task
 function createEditWindow(taskId) {
-  if (editWindow) { editWindow.focus(); return; }
+  if (editWindow) {
+    editWindow.focus();
+    return;
+  }
   const savedSize = settingsStore.get('editWindowSize', {});
 
   editWindow = new BrowserWindow({
     width: savedSize.width || 500,
     height: savedSize.height || 623,
-    parent: mainWindow, modal: true,
+    parent: mainWindow,
+    modal: true,
     title: 'Edit Task',
     icon: path.join(app.getAppPath(), 'assets', 'icon.png'),
-    resizable: true, minimizable: false, maximizable: false,
+    resizable: true,
+    minimizable: false,
+    maximizable: false,
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -666,17 +338,17 @@ function createEditWindow(taskId) {
   editWindow.on('close', () => saveWindowSize(editWindow, 'editWindowSize'));
 
   editWindow.webContents.on('did-finish-load', () => {
-    const task = db.prepare('SELECT * FROM tasks WHERE id = ?').get(taskId) ?? null;
+    const task = taskStore.getById(taskId);
     editWindow.webContents.send('edit:loadTask', task);
   });
 
-  editWindow.on('closed', () => { editWindow = null; });
+  editWindow.on('closed', () => {
+    editWindow = null;
+  });
 }
 
 function createDetailWindow(taskId) {
-  const task = db.prepare(
-    'SELECT * FROM tasks WHERE id = ?'
-  ).get(taskId);
+  const task = taskStore.getById(taskId);
 
   if (!task) return;
 
@@ -708,7 +380,9 @@ function createDetailWindow(taskId) {
 
   detailWindow.on('resize', () => saveWindowSize(detailWindow, 'detailWindowSize'));
   detailWindow.on('close', () => saveWindowSize(detailWindow, 'detailWindowSize'));
-  detailWindow.on('closed', () => { detailWindow = null; });
+  detailWindow.on('closed', () => {
+    detailWindow = null;
+  });
   detailWindow.loadURL(detailUrl.toString());
 }
 
@@ -737,45 +411,14 @@ function buildMenu() {
         },
         { type: 'separator' },
         {
-          label: 'Open Tasks…',    // NEW in v3
+          label: 'Open Tasks…', // NEW in v3
           accelerator: 'CmdOrCtrl+O',
-          click: async () => {
-            const result = await dialog.showOpenDialog(mainWindow, {
-              properties: ['openFile'],
-              filters: [{ name: 'JSON Files', extensions: ['json'] }],
-            });
-            if (result.canceled || result.filePaths.length === 0) return;
-            try {
-              const loaded = JSON.parse(
-                fs.readFileSync(result.filePaths[0], 'utf8')
-              );
-              replaceTasks(sanitiseTasks(loaded));
-
-              pushTasksToRenderer();
-
-            } catch (err) {
-              dialog.showMessageBox(mainWindow, {
-                type: 'error', message: 'Could not read file', detail: err.message,
-              });
-            }
-          },
+          click: () => openTasksFile(),
         },
         {
-          label: 'Save Tasks…',    // NEW in v3
+          label: 'Save Tasks…', // NEW in v3
           accelerator: 'CmdOrCtrl+S',
-          click: async () => {
-            const result = await dialog.showSaveDialog(mainWindow, {
-              defaultPath: 'tasks.json',
-              filters: [{ name: 'JSON Files', extensions: ['json'] }],
-            });
-            if (result.canceled || !result.filePath) return;
-
-            const taskRows = db.prepare(
-              'SELECT * FROM tasks ORDER BY createdAt DESC'
-            ).all();
-
-            fs.writeFileSync(result.filePath, JSON.stringify(taskRows, null, 2), 'utf8');
-          },
+          click: () => saveTasksFile(),
         },
         { type: 'separator' },
         { role: 'quit' },
@@ -792,7 +435,7 @@ function buildMenu() {
         { role: 'reload' },
         {
           role: 'toggleDevTools',
-          visible: !app.isPackaged
+          visible: !app.isPackaged,
         },
         { type: 'separator' },
         { role: 'resetZoom' },
@@ -827,29 +470,40 @@ function createTray() {
     : path.resolve(__dirname, '..', '..', 'assets', 'icon.png');
   const icon = nativeImage.createFromPath(iconPath);
 
-  tray = new Tray(icon);           // assigned to module-scope let (not const!)
+  tray = new Tray(icon); // assigned to module-scope let (not const!)
   refreshTray();
 
   tray.on('double-click', () => {
-    if (mainWindow) { mainWindow.show(); mainWindow.focus(); }
+    if (mainWindow) {
+      mainWindow.show();
+      mainWindow.focus();
+    }
   });
 }
+
+registerIpcHandlers({
+  taskStore,
+  settingsStore,
+  updater,
+  getMainWindow: () => mainWindow,
+  getAddWindow: () => addWindow,
+  getEditWindow: () => editWindow,
+  createAddWindow,
+  createEditWindow,
+  createDetailWindow,
+  pushTasksToRenderer,
+  refreshTray,
+  openTasksFile,
+  saveTasksFile,
+});
 
 // ── App lifecycle ─────────────────────────────────────────────────────────────
 app.whenReady().then(() => {
   buildMenu();
   createWindow();
-  createTray();   // NEW in v3
+  createTray(); // NEW in v3
 
-  if (app.isPackaged && process.platform === 'win32') {
-    updateElectronApp({
-      updateSource: {
-        type: UpdateSourceType.ElectronPublicUpdateService,
-        repo: 'ErenS3N/Task-Manager',
-      },
-      notifyUser: false,
-    });
-  }
+  updater.checkForUpdates();
 
   // macOS: re-open the window when the Dock icon is clicked
   app.on('activate', () => {
@@ -859,7 +513,6 @@ app.whenReady().then(() => {
       mainWindow.show();
     }
   });
-
 });
 
 // Windows / Linux: quit when the last window closes.

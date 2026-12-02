@@ -1,20 +1,20 @@
 import './renderer.css';
 
-const taskList  = document.getElementById('task-list')
-const taskListArea = document.querySelector('.task-list-area')
-const emptyState = document.getElementById('empty-state')
-const taskCount  = document.getElementById('task-count')
-const btnAdd     = document.getElementById('btn-add')
-const btnOpen    = document.getElementById('btn-open')   // NEW in v3
-const btnSave    = document.getElementById('btn-save')   // NEW in v3
-const btnClearAll = document.getElementById('btn-clear-all')
-const updateNotice = document.getElementById('update-notice')
-const updateMessage = document.getElementById('update-message')
-const updateInstall = document.getElementById('btn-update-install')
+const taskList = document.getElementById('task-list');
+const taskListArea = document.querySelector('.task-list-area');
+const emptyState = document.getElementById('empty-state');
+const taskCount = document.getElementById('task-count');
+const btnAdd = document.getElementById('btn-add');
+const btnOpen = document.getElementById('btn-open'); // NEW in v3
+const btnSave = document.getElementById('btn-save'); // NEW in v3
+const btnClearAll = document.getElementById('btn-clear-all');
+const updateNotice = document.getElementById('update-notice');
+const updateMessage = document.getElementById('update-message');
+const updateInstall = document.getElementById('btn-update-install');
 
 const filterBtns = document.querySelectorAll('.filter-btn');
 
-console.log('Main window renderer loaded')
+console.log('Main window renderer loaded');
 
 const taskLayout = getComputedStyle(document.documentElement);
 const TASK_CARD_HEIGHT = parseFloat(taskLayout.getPropertyValue('--task-card-height'));
@@ -59,7 +59,11 @@ let renderScheduled = false;
 // ── Render helpers ────────────────────────────────────────────────────────────
 
 const PRIORITY_CLASS = { High: 'priority-high', Medium: 'priority-medium', Low: 'priority-low' };
-const STATUS_CLASS   = { 'To Do': 'status-todo', 'In Progress': 'status-progress', Done: 'status-done' };
+const STATUS_CLASS = {
+  'To Do': 'status-todo',
+  'In Progress': 'status-progress',
+  Done: 'status-done',
+};
 
 function renderTasks(allTasks) {
   const sourceTasks = Array.isArray(allTasks) ? allTasks : [];
@@ -76,7 +80,8 @@ function renderTasks(allTasks) {
 }
 
 function renderVisibleTasks() {
-  const totalListHeight = filteredTasks.length * TASK_ROW_HEIGHT - (filteredTasks.length ? TASK_CARD_GAP : 0);
+  const totalListHeight =
+    filteredTasks.length * TASK_ROW_HEIGHT - (filteredTasks.length ? TASK_CARD_GAP : 0);
   const maxScrollTop = Math.max(
     0,
     LIST_PADDING_TOP + totalListHeight + LIST_PADDING_BOTTOM - taskListArea.clientHeight
@@ -132,8 +137,8 @@ function createTaskCard(task) {
   } else if (suppressUntil !== 0) {
     hoverAnimSuppressedUntil.delete(task.id);
   }
-  li.dataset.id    = task.id;
-  li.dataset.title = task.title;  // NEW in v3 — used by contextmenu listener
+  li.dataset.id = task.id;
+  li.dataset.title = task.title; // NEW in v3 — used by contextmenu listener
 
   li.innerHTML = `
     <div class="task-main">
@@ -158,16 +163,13 @@ taskListArea.addEventListener('scroll', scheduleVisibleTaskRender, { passive: tr
 new ResizeObserver(scheduleVisibleTaskRender).observe(taskListArea);
 
 function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 // ── Filter buttons (same as v2) ───────────────────────────────────────────────
-filterBtns.forEach(btn => {
+filterBtns.forEach((btn) => {
   btn.addEventListener('click', async () => {
-    filterBtns.forEach(b => b.classList.remove('active'));
+    filterBtns.forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
     activeStatusFilter = btn.dataset.filter;
     window.taskAPI.saveFilter(activeStatusFilter);
@@ -240,7 +242,7 @@ taskList.addEventListener('click', async (e) => {
 // The renderer cannot call Menu.buildFromTemplate.
 // We send the task id and title to main via IPC; main builds and pops up the menu.
 taskList.addEventListener('contextmenu', (e) => {
-  e.preventDefault();   // suppress the browser default context menu
+  e.preventDefault(); // suppress the browser default context menu
   const card = e.target.closest('.task-card');
   if (!card) return;
   window.taskAPI.showTaskContextMenu(Number(card.dataset.id), card.dataset.title);

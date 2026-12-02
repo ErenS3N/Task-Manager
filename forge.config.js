@@ -4,34 +4,32 @@ const { FuseV1Options, FuseVersion } = require('@electron/fuses');
 module.exports = {
   packagerConfig: {
     asar: true,
-    icon: './assets/icons/icon',    
-    extraResource: [
-      './assets/icon.png'
-    ],
-  },  
+    icon: './assets/icons/icon',
+    extraResource: ['./assets/icon.png', './node_modules/better-sqlite3'],
+  },
   rebuildConfig: {},
   makers: [
-  {
-    name: '@electron-forge/maker-squirrel',
-    config: {
-      name: 'TaskManager',
-      setupExe: 'TaskManagerSetup.exe',
-      setupIcon: './assets/icons/icon.ico',
+    {
+      name: '@electron-forge/maker-squirrel',
+      config: {
+        name: 'TaskManager',
+        setupExe: 'TaskManagerSetup.exe',
+        setupIcon: './assets/icons/icon.ico',
+      },
     },
-  },
-  {
-    name: '@electron-forge/maker-zip',
-    platforms: ['darwin'],
-  },
-  {
-    name: '@electron-forge/maker-deb',
-    config: {},
-  },
-  {
-    name: '@electron-forge/maker-rpm',
-    config: {},
-  },
-],
+    {
+      name: '@electron-forge/maker-zip',
+      platforms: ['darwin'],
+    },
+    {
+      name: '@electron-forge/maker-deb',
+      config: {},
+    },
+    {
+      name: '@electron-forge/maker-rpm',
+      config: {},
+    },
+  ],
   plugins: [
     {
       name: '@electron-forge/plugin-auto-unpack-natives',
@@ -46,22 +44,22 @@ module.exports = {
           config: './webpack.renderer.config.js',
           entryPoints: [
             {
-              html:    './src/main-window/index.html',
-              js:      './src/main-window/renderer.js',
-              name:    'main_window',
+              html: './src/main-window/index.html',
+              js: './src/main-window/renderer.js',
+              name: 'main_window',
               preload: { js: './src/main-window/preload.js' },
             },
             {
-              html:    './src/add-window/add.html',
-              js:      './src/add-window/add.js',
-              name:    'add_window',
+              html: './src/add-window/add.html',
+              js: './src/add-window/add.js',
+              name: 'add_window',
               preload: { js: './src/add-window/preload.js' },
             },
             // NEW in v3: edit window entry point
             {
-              html:    './src/edit-window/edit.html',
-              js:      './src/edit-window/edit.js',
-              name:    'edit_window',
+              html: './src/edit-window/edit.html',
+              js: './src/edit-window/edit.js',
+              name: 'edit_window',
               preload: { js: './src/edit-window/preload.js' },
             },
             {
@@ -82,6 +80,8 @@ module.exports = {
       [FuseV1Options.EnableNodeCliInspectArguments]: false,
       [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: false,
       [FuseV1Options.OnlyLoadAppFromAsar]: false,
+      // True during E2E builds so Playwright can connect; false for prod
+      [FuseV1Options.EnableNodeCliInspectArguments]: process.env.E2E === '1',
     }),
   ],
 };

@@ -6,7 +6,6 @@ const { contextBridge, ipcRenderer } = require('electron');
 // This prevents a malicious script from calling arbitrary IPC channels.
 
 contextBridge.exposeInMainWorld('taskAPI', {
-
   getUpdateState: () => ipcRenderer.invoke('updates:get-state'),
 
   installUpdate: () => ipcRenderer.invoke('updates:install'),
@@ -74,7 +73,6 @@ contextBridge.exposeInMainWorld('taskAPI', {
     ipcRenderer.on('tasks:restoreFilter', handler);
     return () => ipcRenderer.removeListener('tasks:restoreFilter', handler);
   },
-
 });
 
 console.log('[preload] Main window — taskAPI exposed via contextBridge.');

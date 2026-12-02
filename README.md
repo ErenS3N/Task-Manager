@@ -65,4 +65,14 @@ The `Publish Windows Release` workflow builds the Squirrel.Windows installer and
 | `pnpm start` | Run the app in development mode. |
 | `pnpm package` | Package the app for the current platform. |
 | `pnpm make` | Create installers or archives for the current platform. |
-| `pnpm lint` | Run the configured lint command. |
+| `pnpm test` | Run the Vitest unit tests against in-memory SQLite databases. |
+| `pnpm test:e2e` | Build an E2E-enabled app and run Playwright serially against Electron. |
+| `pnpm package:e2e` | Build the app with the test-only Electron inspector fuse enabled. |
+| `pnpm lint` | Run ESLint on application source, unit tests, and E2E tests. |
+| `pnpm format` | Format source and test files with Prettier. |
+| `pnpm format:check` | Check formatting without changing files. |
+
+## Run unit tests
+
+Run `pnpm test` to test task database operations without launching Electron or
+accessing the application's persistent database.

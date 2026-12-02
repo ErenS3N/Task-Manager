@@ -1,19 +1,19 @@
 import './add.css';
 
-const form        = document.getElementById('add-form');
-const titleInput  = document.getElementById('task-title');
-const titleError  = document.getElementById('title-error');
-const btnCancel   = document.getElementById('btn-cancel');
+const form = document.getElementById('add-form');
+const titleInput = document.getElementById('task-title');
+const titleError = document.getElementById('title-error');
+const btnCancel = document.getElementById('btn-cancel');
 
 titleInput.focus();
 
 //UPDATED CODE - add Async because we need to use await inside the submit handler
-form.addEventListener('submit', async(e) => {
+form.addEventListener('submit', async (e) => {
   e.preventDefault();
 
-  const title    = titleInput.value.trim();
+  const title = titleInput.value.trim();
   const priority = document.getElementById('task-priority').value;
-  const status   = document.getElementById('task-status').value;
+  const status = document.getElementById('task-status').value;
 
   if (!title) {
     titleError.hidden = false;
@@ -41,7 +41,6 @@ form.addEventListener('submit', async(e) => {
     btnSave.textContent = 'Save Task';
   }
 });
-
 
 btnCancel.addEventListener('click', () => window.close());
 

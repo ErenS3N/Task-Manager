@@ -9,6 +9,5 @@ contextBridge.exposeInMainWorld('taskAPI', {
     return () => ipcRenderer.removeListener('tasks:updated', handler);
   },
 
-  updateNotes: (taskId, notes) =>
-    ipcRenderer.invoke('tasks:updateNotes', taskId, notes),
+  updateNotes: (taskId, notes) => ipcRenderer.invoke('tasks:updateNotes', taskId, notes),
 });
