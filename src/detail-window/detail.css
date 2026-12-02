@@ -130,9 +130,7 @@ body {
   font: inherit;
   font-size: 12px;
   cursor: pointer;
-  transition:
-    background-color 0.15s,
-    border-color 0.15s;
+  transition: background-color .15s, border-color .15s;
 }
 
 .detail-button:hover {
@@ -225,7 +223,7 @@ body {
   font-family: inherit;
   font-size: 13px;
   font-weight: 500;
-  transition: opacity 0.15s;
+  transition: opacity .15s;
 }
 
 .detail-footer .notes-actions #btn-cancel-notes {
@@ -241,5 +239,5 @@ body {
 }
 
 .detail-footer .notes-actions .detail-button:hover {
-  opacity: 0.85;
+  opacity: .85;
 }
