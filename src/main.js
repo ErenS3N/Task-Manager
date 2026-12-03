@@ -1,11 +1,13 @@
-const { app, autoUpdater, BrowserWindow, Menu, dialog, ipcMain, Tray, nativeImage, Notification } = require('electron')
+const { app, autoUpdater, BrowserWindow, Menu, dialog, ipcMain, Tray, nativeImage, Notification } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { updateElectronApp, UpdateSourceType } = require('update-electron-app');
 const Store = require('electron-store').default;
-const Database = require('better-sqlite3')
-const dbPath = path.join(app.getPath('userData'), 'tasks.db')
-const db = new Database(dbPath)
+const dbPath = path.join(app.getPath('userData'), 'tasks.db');
+const db = new Database(dbPath);
+const Database = app.isPackaged
+  ? __non_webpack_require__(path.join(process.resourcesPath, 'better-sqlite3'))
+  : require('better-sqlite3');
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS tasks (

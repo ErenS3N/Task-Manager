@@ -6,7 +6,8 @@ module.exports = {
     asar: true,
     icon: './assets/icons/icon',    
     extraResource: [
-      './assets/icon.png'
+      './assets/icon.png',
+      './node_modules/better-sqlite3',
     ],
   },  
   rebuildConfig: {},
@@ -82,6 +83,7 @@ module.exports = {
       [FuseV1Options.EnableNodeCliInspectArguments]: false,
       [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: false,
       [FuseV1Options.OnlyLoadAppFromAsar]: false,
+      [FuseV1Options.EnableNodeCliInspectArguments]: process.env.E2E === '1',
     }),
   ],
 };
