@@ -55,3 +55,5 @@
 - Verification: E2E suite passed all 21 tests; unit suite passed all 52 tests.
 
 - **Additional E2E coverage:** Added `e2e/tasks.extra.e2e.test.js` for notes display, editing a task title, and the zero-task count after deletion. Notes are now shown as a truncated secondary line on cards, with card sizing updated to match the virtualized list. The full E2E suite passed all 24 tests.
+
+- **ESLint global definitions:** `pnpm run lint` reported undefined `getComputedStyle`, `requestAnimationFrame`, and `ResizeObserver` in the renderer, then `URL` in the main process. Added these as read-only globals to the corresponding environments in `eslint.config.cjs`. Both `pnpm run lint` and the Prettier check passed.
