@@ -30,10 +30,30 @@ describe("Input validation: boundary cases", () => {
       }),
     ).not.toBeNull());
 
+  it("preserves the full title at the 120-character limit", () => {
+    const title = "B".repeat(120);
+    const result = addTask(db, {
+      title,
+      status: "To Do",
+      priority: "Low",
+    });
+
+    expect(result.title).toBe(title);
+  });
+
   it("rejects a title of exactly 121 characters", () =>
     expect(
       addTask(db, {
         title: "C".repeat(121),
+        status: "To Do",
+        priority: "Low",
+      }),
+    ).toBeNull());
+
+  it("rejects a title containing only tabs and line breaks", () =>
+    expect(
+      addTask(db, {
+        title: "\t\n  \r",
         status: "To Do",
         priority: "Low",
       }),
