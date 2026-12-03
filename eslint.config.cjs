@@ -10,7 +10,7 @@ module.exports = [
 
   // Main process: Node.js globals
   {
-    files: ['src/main.js', 'src/**/preload.js'],
+    files: ['src/main.js', 'src/database.js', 'src/ipc.js', 'src/updater.js', 'src/**/preload.js'],
     languageOptions: {
       globals: {
         require: 'readonly',
