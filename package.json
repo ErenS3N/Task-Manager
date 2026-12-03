@@ -9,6 +9,7 @@
     "start": "electron-forge start",
     "package": "electron-forge package",
     "make": "electron-forge make",
+    "test": "vitest run",
     "publish": "electron-forge publish",
     "lint": "echo \"No linting configured\"",
     "postinstall": "electron-rebuild"
@@ -34,7 +35,8 @@
     "css-loader": "^6.11.0",
     "electron": "44.4.3",
     "node-loader": "^2.1.0",
-    "style-loader": "^3.3.4"
+    "style-loader": "^3.3.4",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",
