@@ -45,3 +45,11 @@
 - **Q2 - Timer output:** `console.time()` runs in the Electron main process alongside `better-sqlite3`, so its output appears in the terminal running the app. DevTools' Performance panel profiles renderer work, not the main-process SQLite query. The app terminal recorded `tasks:get` at 5.066-8.210 ms (7 samples; 6.446 ms average) and `tasks:add` at 1.999-2.231 ms (2 samples; 2.115 ms average).
 
 - **Q3 - Returning every task:** A full-table query becomes a bottleneck as the database grows because the main process must read and send every row over IPC, and the renderer must process the result. The renderer now virtualizes the visible task cards, reducing DOM work; SQL-side pagination and filtering would also reduce query and IPC costs.
+
+**E2E packaging failure and fix**
+
+- `pnpm test:e2e` initially showed `ReferenceError: Cannot access 'Database' before initialization` during packaged startup. In `src/main.js`, the database was instantiated before the `Database` constant was declared, triggering JavaScript's temporal dead zone. Moved the module load above database initialization.
+- Kept the existing Webpack asset-relocator and Forge auto-unpack-natives handling for `better-sqlite3`; a separate `extraResource` copy collided with generated package resources (`EEXIST`). The packaged app launched successfully without that duplicate copy.
+- Playwright's Electron launcher passes `--inspect=0`, so the `EnableNodeCliInspectArguments` fuse is now enabled only when `E2E=1`; normal production packages keep it disabled. Build and run E2E tests in PowerShell with `$env:E2E='1'; pnpm package` followed by `pnpm test:e2e`.
+- The first E2E run then exposed stale automation: `addTaskViaUI` still tried to fill `#task-notes`, which no longer exists in Add Task. Removed that interaction. Fixed action tests to target `data-action="cycle"` and hover cards before clicking the hover-revealed buttons.
+- Verification: E2E suite passed all 21 tests; unit suite passed all 52 tests.

@@ -50,7 +50,7 @@ export const test = base.extend({
 export async function addTaskViaUI(
   electronApp,
   mainPage,
-  { title, priority = "Medium", status = "To Do", notes = "" },
+  { title, priority = "Medium", status = "To Do" },
 ) {
   const windowPromise = electronApp.waitForEvent("window");
 
@@ -61,7 +61,6 @@ export async function addTaskViaUI(
   await addPage.locator("#task-title").fill(title);
   await addPage.locator("#task-priority").selectOption(priority);
   await addPage.locator("#task-status").selectOption(status);
-  await addPage.locator("#task-notes").fill(notes);
 
   const closePromise = addPage.waitForEvent("close");
 

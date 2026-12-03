@@ -13,8 +13,9 @@ test("cycle-status button advances task to next status", async ({
   });
 
   const card = mainPage.locator("li.task-card", { hasText: "Cycle me" });
-  const cycleBtn = card.locator('button[data-action="cycle-status"]');
+  const cycleBtn = card.locator('button[data-action="cycle"]');
 
+  await card.hover();
   await cycleBtn.click();
 
   await expect(card.locator(".badge").last()).toContainText("In Progress");
@@ -31,8 +32,9 @@ test("cycle-status wraps from Done back to To Do", async ({
   });
 
   const card = mainPage.locator("li.task-card", { hasText: "Wrap cycle" });
-  const cycleBtn = card.locator('button[data-action="cycle-status"]');
+  const cycleBtn = card.locator('button[data-action="cycle"]');
 
+  await card.hover();
   await cycleBtn.click();
 
   await expect(card.locator(".badge").last()).toContainText("To Do");
@@ -63,6 +65,7 @@ test("delete button removes the task (dialog auto-confirmed)", async ({
   const card = mainPage.locator("li.task-card", { hasText: "Delete me" });
   const deleteBtn = card.locator('button[data-action="delete"]');
 
+  await card.hover();
   await deleteBtn.click();
 
   await expect(card).not.toBeVisible({ timeout: 5000 });
@@ -90,6 +93,7 @@ test("task list is empty when all tasks are deleted", async ({
 
   const card = mainPage.locator("li.task-card", { hasText: "Only task" });
 
+  await card.hover();
   await card.locator('button[data-action="delete"]').click();
 
   await expect(mainPage.locator("li.task-card")).toHaveCount(0, {
