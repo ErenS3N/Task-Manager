@@ -1,4 +1,14 @@
-const { app, autoUpdater, BrowserWindow, Menu, dialog, ipcMain, Tray, nativeImage, Notification } = require('electron');
+const {
+  app,
+  autoUpdater,
+  BrowserWindow,
+  Menu,
+  dialog,
+  ipcMain,
+  Tray,
+  nativeImage,
+  Notification,
+} = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { updateElectronApp, UpdateSourceType } = require('update-electron-app');
@@ -17,15 +27,15 @@ db.exec(`
     createdAt   INTEGER NOT NULL,
     updatedAt   INTEGER NOT NULL
   )
-`)
+`);
 
 // Create a store instance for managing application settings.
 const settingsStore = new Store({
   name: 'settings',
   defaults: {
     windowState: { width: 800, height: 623 },
-    activeFilter: 'All'
-  }
+    activeFilter: 'All',
+  },
 });
 
 // Handle creating/removing shortcuts on Windows when installing/uninstalling.
@@ -37,9 +47,9 @@ if (require('electron-squirrel-startup')) {
 // IMPORTANT: must be module-scope — a local variable would be GC'd silently.
 let mainWindow = null;
 let addWindow = null;
-let editWindow = null;  // NEW in v3
+let editWindow = null; // NEW in v3
 let detailWindow = null;
-let tray = null;  // NEW in v3 — module-scope prevents the GC footgun - GC footgun is when the tray gets garbage collected if not referenced.
+let tray = null; // NEW in v3 — module-scope prevents the GC footgun - GC footgun is when the tray gets garbage collected if not referenced.
 let activePriorityFilter = 'All';
 let updateState = { status: 'idle' };
 
@@ -61,14 +71,12 @@ function publishUpdateState(status) {
 autoUpdater.on('update-available', () => publishUpdateState('available'));
 autoUpdater.on('update-not-available', () => publishUpdateState('idle'));
 autoUpdater.on('update-downloaded', () => publishUpdateState('downloaded'));
-autoUpdater.on('error', error => console.error('[updater] Update check failed:', error));
+autoUpdater.on('error', (error) => console.error('[updater] Update check failed:', error));
 
 // ── Helper: push current task list to the main window ─────────────────────────
 function pushTasksToRenderer() {
   console.time('tasks:get');
-  const allTasks = db.prepare(
-    'SELECT * FROM tasks ORDER BY createdAt DESC'
-  ).all()
+  const allTasks = db.prepare('SELECT * FROM tasks ORDER BY createdAt DESC').all();
   console.timeEnd('tasks:get');
 
   if (mainWindow) {
@@ -82,9 +90,7 @@ function pushTasksToRenderer() {
 }
 
 function getIncompleteCount() {
-  return db.prepare(
-    "SELECT COUNT(*) AS cnt FROM tasks WHERE status != 'Done'"
-  ).get().cnt;
+  return db.prepare("SELECT COUNT(*) AS cnt FROM tasks WHERE status != 'Done'").get().cnt;
 }
 
 function refreshTray() {
@@ -92,16 +98,25 @@ function refreshTray() {
 
   tray.setToolTip(`Task Manager - ${getIncompleteCount()} incomplete`);
 
-  const taskStatusCounts = db.prepare(`
+  const taskStatusCounts = db
+    .prepare(
+      `
     SELECT
       EXISTS(SELECT 1 FROM tasks WHERE status = 'Done') AS hasDoneTasks,
       EXISTS(SELECT 1 FROM tasks WHERE status != 'Done') AS hasIncompleteTasks
-  `).get();
+  `
+    )
+    .get();
 
   const contextMenu = Menu.buildFromTemplate([
     {
       label: 'Show Tasks',
-      click: () => { if (mainWindow) { mainWindow.show(); mainWindow.focus(); } },
+      click: () => {
+        if (mainWindow) {
+          mainWindow.show();
+          mainWindow.focus();
+        }
+      },
     },
     { type: 'separator' },
     {
@@ -120,9 +135,9 @@ function refreshTray() {
 
         if (confirm.response !== 0) return;
 
-        db.prepare(
-          "UPDATE tasks SET status='Done', updatedAt=? WHERE status != 'Done'"
-        ).run(Date.now());
+        db.prepare("UPDATE tasks SET status='Done', updatedAt=? WHERE status != 'Done'").run(
+          Date.now()
+        );
 
         pushTasksToRenderer();
       },
@@ -143,9 +158,7 @@ function refreshTray() {
 
         if (confirm.response !== 0) return;
 
-        db.prepare(
-          "DELETE FROM tasks WHERE status = 'Done'"
-        ).run();
+        db.prepare("DELETE FROM tasks WHERE status = 'Done'").run();
 
         pushTasksToRenderer();
       },
@@ -163,7 +176,7 @@ function refreshTray() {
 
 // Return the full task list
 ipcMain.handle('tasks:get', () => {
-  return db.prepare('SELECT * FROM tasks ORDER BY createdAt DESC').all()
+  return db.prepare('SELECT * FROM tasks ORDER BY createdAt DESC').all();
 });
 
 ipcMain.handle('updates:get-state', () => updateState);
@@ -177,7 +190,9 @@ ipcMain.handle('updates:install', (event) => {
 });
 
 // Open the add window
-ipcMain.handle('window:open-add', () => { createAddWindow(); });
+ipcMain.handle('window:open-add', () => {
+  createAddWindow();
+});
 
 // Close the add window
 ipcMain.handle('window:close-add', () => {
@@ -189,8 +204,8 @@ ipcMain.handle('window:close-add', () => {
 });
 
 // Validation constants for task properties
-const VALID_PRIORITY = ['Low', 'Medium', 'High']
-const VALID_STATUS = ['To Do','In Progress','Done']
+const VALID_PRIORITY = ['Low', 'Medium', 'High'];
+const VALID_STATUS = ['To Do', 'In Progress', 'Done'];
 
 // Verfies tasks json files match the approved fields
 function sanitiseTasks(parsed) {
@@ -200,7 +215,7 @@ function sanitiseTasks(parsed) {
 
   const seenIds = new Set();
 
-  return parsed.map(task => {
+  return parsed.map((task) => {
     if (!task || typeof task !== 'object' || Array.isArray(task)) {
       throw new Error('Each task must be an object.');
     }
@@ -212,13 +227,11 @@ function sanitiseTasks(parsed) {
     seenIds.add(id);
 
     const now = Date.now();
-    const createdAt = Number.isSafeInteger(task.createdAt) && task.createdAt >= 0
-      ? task.createdAt
-      : now;
+    const createdAt =
+      Number.isSafeInteger(task.createdAt) && task.createdAt >= 0 ? task.createdAt : now;
 
-    const updatedAt = Number.isSafeInteger(task.updatedAt) && task.updatedAt >= 0
-      ? task.updatedAt
-      : createdAt;
+    const updatedAt =
+      Number.isSafeInteger(task.updatedAt) && task.updatedAt >= 0 ? task.updatedAt : createdAt;
 
     const notes = task.notes === undefined ? '' : task.notes;
 
@@ -233,7 +246,7 @@ function sanitiseTasks(parsed) {
       status: VALID_STATUS.includes(task.status) ? task.status : 'To Do',
       notes,
       createdAt,
-      updatedAt
+      updatedAt,
     };
   });
 }
@@ -265,26 +278,31 @@ const replaceTasks = db.transaction((records) => {
 ipcMain.handle('tasks:add', (_event, task) => {
   // Validate the task object before adding it
   if (!task || typeof task !== 'object' || Array.isArray(task)) return null;
-  
-  if (typeof task.title !== 'string' // Title must be a string
-      || task.title.trim().length === 0 // Title cannot be empty
-      || task.title.length > 120 // Maximum title length is 120 characters
-      || !VALID_PRIORITY.includes(task.priority) // Priority must be one of the valid options
-      || !VALID_STATUS.includes(task.status))// Status must be one of the valid options
-    return null
+
+  if (
+    typeof task.title !== 'string' || // Title must be a string
+    task.title.trim().length === 0 || // Title cannot be empty
+    task.title.length > 120 || // Maximum title length is 120 characters
+    !VALID_PRIORITY.includes(task.priority) || // Priority must be one of the valid options
+    !VALID_STATUS.includes(task.status)
+  )
+    // Status must be one of the valid options
+    return null;
 
   // Create a new task object with validated properties
   const now = Date.now();
 
   // Insert the new task into the database and retrieve it
   console.time('tasks:add');
-  const info = db.prepare(
-   'INSERT INTO tasks (title,status,priority,notes,createdAt,updatedAt) VALUES (?,?,?,?,?,?)'
-  ).run(task.title, task.status, task.priority, '', now, now);
+  const info = db
+    .prepare(
+      'INSERT INTO tasks (title,status,priority,notes,createdAt,updatedAt) VALUES (?,?,?,?,?,?)'
+    )
+    .run(task.title, task.status, task.priority, '', now, now);
   console.timeEnd('tasks:add');
 
   // Retrieve the newly inserted task from the database
-  const newTask = db.prepare('SELECT * FROM tasks WHERE id = ?').get(info.lastInsertRowid)
+  const newTask = db.prepare('SELECT * FROM tasks WHERE id = ?').get(info.lastInsertRowid);
 
   pushTasksToRenderer();
   return newTask;
@@ -298,7 +316,9 @@ ipcMain.handle('window:open-edit', (_event, taskId) => {
 });
 
 // Close the edit window
-ipcMain.handle('window:close-edit', () => { if (editWindow) editWindow.close(); });
+ipcMain.handle('window:close-edit', () => {
+  if (editWindow) editWindow.close();
+});
 
 // Return a single task by id (used by the edit window to pre-fill the form)
 ipcMain.handle('tasks:getOne', (_event, taskId) => {
@@ -313,27 +333,20 @@ ipcMain.handle('window:open-detail', (_event, taskId) => {
 // Gives the detail window a dedicated IPC request by task ID and returns the full object
 ipcMain.handle('tasks:getDetail', (_event, taskId) => {
   if (!Number.isSafeInteger(taskId) || taskId <= 0) return null;
-  const task = db.prepare(
-    'SELECT * FROM tasks WHERE id = ?'
-  ).get(taskId) ?? null;
+  const task = db.prepare('SELECT * FROM tasks WHERE id = ?').get(taskId) ?? null;
 
   return task;
 });
 
 // Validates in main, updates only notes and updatedAt
 ipcMain.handle('tasks:updateNotes', (_event, taskId, notes) => {
-  if (!Number.isInteger(taskId) || taskId <= 0
-      || typeof notes !== 'string' || notes.length > 500) {
+  if (!Number.isInteger(taskId) || taskId <= 0 || typeof notes !== 'string' || notes.length > 500) {
     return null;
   }
 
-  db.prepare(
-    'UPDATE tasks SET notes=?, updatedAt=? WHERE id=?'
-  ).run(notes, Date.now(), taskId);
+  db.prepare('UPDATE tasks SET notes=?, updatedAt=? WHERE id=?').run(notes, Date.now(), taskId);
 
-  const task = db.prepare(
-    'SELECT * FROM tasks WHERE id = ?'
-  ).get(taskId);
+  const task = db.prepare('SELECT * FROM tasks WHERE id = ?').get(taskId);
 
   if (!task) return null;
 
@@ -343,34 +356,27 @@ ipcMain.handle('tasks:updateNotes', (_event, taskId, notes) => {
 
 // Save edits to an existing task
 ipcMain.handle('tasks:update', (_event, updated) => {
-  if (!updated
-    || typeof updated !== 'object'
-    || Array.isArray(updated)
-    || typeof updated.title !== 'string'
-    || !Number.isInteger(updated.id)
-    || updated.id <= 0
-    || updated.title.trim().length === 0
-    || updated.title.length > 120
-    || !VALID_PRIORITY.includes(updated.priority)
-    || !VALID_STATUS.includes(updated.status)
+  if (
+    !updated ||
+    typeof updated !== 'object' ||
+    Array.isArray(updated) ||
+    typeof updated.title !== 'string' ||
+    !Number.isInteger(updated.id) ||
+    updated.id <= 0 ||
+    updated.title.trim().length === 0 ||
+    updated.title.length > 120 ||
+    !VALID_PRIORITY.includes(updated.priority) ||
+    !VALID_STATUS.includes(updated.status)
   ) {
     return null;
   }
 
-  const updateResult = db.prepare(
-    'UPDATE tasks SET title=?,status=?,priority=?,updatedAt=? WHERE id=?'
-  ).run(
-    updated.title,
-    updated.status,
-    updated.priority,
-    Date.now(),
-    updated.id
-  );
+  const updateResult = db
+    .prepare('UPDATE tasks SET title=?,status=?,priority=?,updatedAt=? WHERE id=?')
+    .run(updated.title, updated.status, updated.priority, Date.now(), updated.id);
   if (updateResult.changes === 0) return null;
 
-  const result = db.prepare(
-    'SELECT * FROM tasks WHERE id = ?'
-  ).get(updated.id);
+  const result = db.prepare('SELECT * FROM tasks WHERE id = ?').get(updated.id);
 
   pushTasksToRenderer();
   refreshTray();
@@ -379,25 +385,17 @@ ipcMain.handle('tasks:update', (_event, updated) => {
 
 ipcMain.handle('tasks:cycleStatus', (_event, taskId) => {
   if (!Number.isSafeInteger(taskId) || taskId <= 0) return null;
-  const task = db.prepare(
-    'SELECT * FROM tasks WHERE id = ?'
-  ).get(taskId)
+  const task = db.prepare('SELECT * FROM tasks WHERE id = ?').get(taskId);
 
   if (!task) return null;
 
-  const next = VALID_STATUS[(VALID_STATUS.indexOf(task.status) + 1) % VALID_STATUS.length]
-  db.prepare(
-    'UPDATE tasks SET status=?,updatedAt=? WHERE id=?'
-  ).run(next, Date.now(), taskId);
+  const next = VALID_STATUS[(VALID_STATUS.indexOf(task.status) + 1) % VALID_STATUS.length];
+  db.prepare('UPDATE tasks SET status=?,updatedAt=? WHERE id=?').run(next, Date.now(), taskId);
 
-  const cycled = db.prepare(
-    'SELECT * FROM tasks WHERE id = ?'
-  ).get(taskId);
+  const cycled = db.prepare('SELECT * FROM tasks WHERE id = ?').get(taskId);
 
   if (cycled.status === 'Done') {
-    new Notification(
-      { title: 'Task complete', body: cycled.title }
-    ).show();
+    new Notification({ title: 'Task complete', body: cycled.title }).show();
   }
 
   pushTasksToRenderer();
@@ -418,9 +416,7 @@ ipcMain.handle('tasks:clearAll', async () => {
 
   if (result.response !== 0) return false;
 
-  db.prepare(
-    'DELETE FROM tasks'
-  ).run()
+  db.prepare('DELETE FROM tasks').run();
 
   pushTasksToRenderer();
   return true;
@@ -429,9 +425,7 @@ ipcMain.handle('tasks:clearAll', async () => {
 // Delete a task — after native confirmation dialog in main
 ipcMain.handle('tasks:delete', async (_event, taskId) => {
   if (!Number.isSafeInteger(taskId) || taskId <= 0) return false;
-  const task = db.prepare(
-    'SELECT * FROM tasks WHERE id = ?'
-  ).get(taskId);
+  const task = db.prepare('SELECT * FROM tasks WHERE id = ?').get(taskId);
 
   if (!task) return false;
 
@@ -442,15 +436,13 @@ ipcMain.handle('tasks:delete', async (_event, taskId) => {
     message: `Delete "${task.title}"?`,
     detail: 'This action cannot be undone.',
     buttons: ['Delete', 'Cancel'],
-    defaultId: 1,   // Cancel is the safe default — Enter key triggers it
-    cancelId: 1,   // Esc key also maps to Cancel
+    defaultId: 1, // Cancel is the safe default — Enter key triggers it
+    cancelId: 1, // Esc key also maps to Cancel
   });
 
-  if (result.response !== 0) return false;   // 0 = Delete button
+  if (result.response !== 0) return false; // 0 = Delete button
 
-  db.prepare(
-    'DELETE FROM tasks WHERE id = ?'
-  ).run(taskId)
+  db.prepare('DELETE FROM tasks WHERE id = ?').run(taskId);
 
   pushTasksToRenderer();
   refreshTray();
@@ -470,7 +462,9 @@ ipcMain.handle('menu:showTaskContext', (_event, taskId) => {
   const menu = Menu.buildFromTemplate([
     {
       label: 'Edit Task',
-      click: () => { createEditWindow(taskId); }
+      click: () => {
+        createEditWindow(taskId);
+      },
     },
     { type: 'separator' },
     {
@@ -486,13 +480,11 @@ ipcMain.handle('menu:showTaskContext', (_event, taskId) => {
           cancelId: 1,
         });
         if (result.response === 0) {
-          const result = db.prepare(
-            'DELETE FROM tasks WHERE id = ?'
-          ).run(taskId);
+          const result = db.prepare('DELETE FROM tasks WHERE id = ?').run(taskId);
 
           if (result.changes > 0) pushTasksToRenderer();
         }
-      }
+      },
     },
   ]);
 
@@ -511,17 +503,16 @@ ipcMain.handle('dialog:openFile', async () => {
   });
   if (result.canceled || result.filePaths.length === 0) return false;
   try {
-    const loaded = JSON.parse(
-      fs.readFileSync(result.filePaths[0], 'utf8')
-    );
+    const loaded = JSON.parse(fs.readFileSync(result.filePaths[0], 'utf8'));
     replaceTasks(sanitiseTasks(loaded));
 
     pushTasksToRenderer();
     return true;
-
   } catch (err) {
     dialog.showMessageBox(mainWindow, {
-      type: 'error', message: 'Could not read file', detail: err.message,
+      type: 'error',
+      message: 'Could not read file',
+      detail: err.message,
     });
     return false;
   }
@@ -535,15 +526,15 @@ ipcMain.handle('dialog:saveFile', async () => {
   });
   if (result.canceled || !result.filePath) return false;
   try {
-    const taskRows = db.prepare(
-      'SELECT * FROM tasks ORDER BY createdAt DESC'
-    ).all();
+    const taskRows = db.prepare('SELECT * FROM tasks ORDER BY createdAt DESC').all();
 
     fs.writeFileSync(result.filePath, JSON.stringify(taskRows, null, 2), 'utf8');
     return true;
   } catch (err) {
     dialog.showMessageBox(mainWindow, {
-      type: 'error', message: 'Could not save file', detail: err.message,
+      type: 'error',
+      message: 'Could not save file',
+      detail: err.message,
     });
     return false;
   }
@@ -602,19 +593,24 @@ const createWindow = () => {
   // and hide to tray instead of quitting.
   mainWindow.on('close', (event) => {
     if (!app.isQuitting) {
-      event.preventDefault();  // cancel the close
-      mainWindow.hide();        // hide to tray
+      event.preventDefault(); // cancel the close
+      mainWindow.hide(); // hide to tray
     }
   });
 
   // 'closed' fires AFTER the window is destroyed — null the reference.
   // (Same pattern as v2, but now meaningful because hide-to-tray keeps
   // the window alive most of the time.)
-  mainWindow.on('closed', () => { mainWindow = null; });
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
 };
 
 function createAddWindow() {
-  if (addWindow) { addWindow.focus(); return; }
+  if (addWindow) {
+    addWindow.focus();
+    return;
+  }
   const savedSize = settingsStore.get('addWindowSize', {});
 
   addWindow = new BrowserWindow({
@@ -638,21 +634,29 @@ function createAddWindow() {
   addWindow.loadURL(ADD_WINDOW_WEBPACK_ENTRY);
   addWindow.on('resize', () => saveWindowSize(addWindow, 'addWindowSize'));
   addWindow.on('close', () => saveWindowSize(addWindow, 'addWindowSize'));
-  addWindow.on('closed', () => { addWindow = null; });
+  addWindow.on('closed', () => {
+    addWindow = null;
+  });
 }
 
 // NEW in v3: Edit window — pre-filled form for an existing task
 function createEditWindow(taskId) {
-  if (editWindow) { editWindow.focus(); return; }
+  if (editWindow) {
+    editWindow.focus();
+    return;
+  }
   const savedSize = settingsStore.get('editWindowSize', {});
 
   editWindow = new BrowserWindow({
     width: savedSize.width || 500,
     height: savedSize.height || 623,
-    parent: mainWindow, modal: true,
+    parent: mainWindow,
+    modal: true,
     title: 'Edit Task',
     icon: path.join(app.getAppPath(), 'assets', 'icon.png'),
-    resizable: true, minimizable: false, maximizable: false,
+    resizable: true,
+    minimizable: false,
+    maximizable: false,
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -670,13 +674,13 @@ function createEditWindow(taskId) {
     editWindow.webContents.send('edit:loadTask', task);
   });
 
-  editWindow.on('closed', () => { editWindow = null; });
+  editWindow.on('closed', () => {
+    editWindow = null;
+  });
 }
 
 function createDetailWindow(taskId) {
-  const task = db.prepare(
-    'SELECT * FROM tasks WHERE id = ?'
-  ).get(taskId);
+  const task = db.prepare('SELECT * FROM tasks WHERE id = ?').get(taskId);
 
   if (!task) return;
 
@@ -708,7 +712,9 @@ function createDetailWindow(taskId) {
 
   detailWindow.on('resize', () => saveWindowSize(detailWindow, 'detailWindowSize'));
   detailWindow.on('close', () => saveWindowSize(detailWindow, 'detailWindowSize'));
-  detailWindow.on('closed', () => { detailWindow = null; });
+  detailWindow.on('closed', () => {
+    detailWindow = null;
+  });
   detailWindow.loadURL(detailUrl.toString());
 }
 
@@ -737,7 +743,7 @@ function buildMenu() {
         },
         { type: 'separator' },
         {
-          label: 'Open Tasks…',    // NEW in v3
+          label: 'Open Tasks…', // NEW in v3
           accelerator: 'CmdOrCtrl+O',
           click: async () => {
             const result = await dialog.showOpenDialog(mainWindow, {
@@ -746,22 +752,21 @@ function buildMenu() {
             });
             if (result.canceled || result.filePaths.length === 0) return;
             try {
-              const loaded = JSON.parse(
-                fs.readFileSync(result.filePaths[0], 'utf8')
-              );
+              const loaded = JSON.parse(fs.readFileSync(result.filePaths[0], 'utf8'));
               replaceTasks(sanitiseTasks(loaded));
 
               pushTasksToRenderer();
-
             } catch (err) {
               dialog.showMessageBox(mainWindow, {
-                type: 'error', message: 'Could not read file', detail: err.message,
+                type: 'error',
+                message: 'Could not read file',
+                detail: err.message,
               });
             }
           },
         },
         {
-          label: 'Save Tasks…',    // NEW in v3
+          label: 'Save Tasks…', // NEW in v3
           accelerator: 'CmdOrCtrl+S',
           click: async () => {
             const result = await dialog.showSaveDialog(mainWindow, {
@@ -770,9 +775,7 @@ function buildMenu() {
             });
             if (result.canceled || !result.filePath) return;
 
-            const taskRows = db.prepare(
-              'SELECT * FROM tasks ORDER BY createdAt DESC'
-            ).all();
+            const taskRows = db.prepare('SELECT * FROM tasks ORDER BY createdAt DESC').all();
 
             fs.writeFileSync(result.filePath, JSON.stringify(taskRows, null, 2), 'utf8');
           },
@@ -792,7 +795,7 @@ function buildMenu() {
         { role: 'reload' },
         {
           role: 'toggleDevTools',
-          visible: !app.isPackaged
+          visible: !app.isPackaged,
         },
         { type: 'separator' },
         { role: 'resetZoom' },
@@ -827,11 +830,14 @@ function createTray() {
     : path.resolve(__dirname, '..', '..', 'assets', 'icon.png');
   const icon = nativeImage.createFromPath(iconPath);
 
-  tray = new Tray(icon);           // assigned to module-scope let (not const!)
+  tray = new Tray(icon); // assigned to module-scope let (not const!)
   refreshTray();
 
   tray.on('double-click', () => {
-    if (mainWindow) { mainWindow.show(); mainWindow.focus(); }
+    if (mainWindow) {
+      mainWindow.show();
+      mainWindow.focus();
+    }
   });
 }
 
@@ -839,7 +845,7 @@ function createTray() {
 app.whenReady().then(() => {
   buildMenu();
   createWindow();
-  createTray();   // NEW in v3
+  createTray(); // NEW in v3
 
   if (app.isPackaged && process.platform === 'win32') {
     updateElectronApp({
@@ -859,7 +865,6 @@ app.whenReady().then(() => {
       mainWindow.show();
     }
   });
-
 });
 
 // Windows / Linux: quit when the last window closes.

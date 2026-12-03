@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -9,22 +9,20 @@
           style-src 'self' 'unsafe-inline';"
     /> -->
     <meta
-          http-equiv="Content-Security-Policy"
-          content="default-src 'self';
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self';
           script-src 'self' 'unsafe-eval';
           style-src 'self' 'unsafe-inline';"
     />
     <title>Add Task</title>
   </head>
   <body>
-
     <div class="app add-app">
       <header class="modal-header">
         <h2>Add Task</h2>
       </header>
 
       <form id="add-form" class="form">
-
         <div class="field">
           <label for="task-title">Task title <span class="required">*</span></label>
           <input
@@ -61,9 +59,7 @@
           <button type="button" id="btn-cancel" class="btn-secondary">Cancel</button>
           <button type="submit" id="btn-save" class="btn-primary">Save Task</button>
         </div>
-
       </form>
     </div>
-
   </body>
 </html>

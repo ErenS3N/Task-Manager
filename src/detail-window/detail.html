@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -50,7 +50,12 @@
           </div>
           <p id="detail-notes" class="detail-notes-value"></p>
           <div id="notes-editor" class="notes-editor" hidden>
-            <textarea id="notes-input" aria-labelledby="detail-notes-label" maxlength="500" rows="5"></textarea>
+            <textarea
+              id="notes-input"
+              aria-labelledby="detail-notes-label"
+              maxlength="500"
+              rows="5"
+            ></textarea>
             <p id="notes-error" class="notes-error" role="alert" hidden></p>
           </div>
         </section>
@@ -60,7 +65,9 @@
         <button id="btn-close-detail" class="detail-button" type="button">Close</button>
         <div id="notes-actions" class="notes-actions" hidden>
           <button id="btn-cancel-notes" class="detail-button" type="button">Cancel</button>
-          <button id="btn-save-notes" class="detail-button detail-button-primary" type="button">Save Changes</button>
+          <button id="btn-save-notes" class="detail-button detail-button-primary" type="button">
+            Save Changes
+          </button>
         </div>
       </footer>
     </div>

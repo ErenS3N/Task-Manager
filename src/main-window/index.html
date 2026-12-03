@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -9,17 +9,15 @@
           style-src 'self' 'unsafe-inline';"
     /> -->
     <meta
-          http-equiv="Content-Security-Policy"
-          content="default-src 'self';
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self';
           script-src 'self' 'unsafe-eval';
           style-src 'self' 'unsafe-inline';"
     />
     <title>Task Manager</title>
   </head>
   <body>
-
     <div class="app">
-
       <header class="header">
         <div class="header-left">
           <span class="app-logo">✓</span>
@@ -35,9 +33,7 @@
             createAddWindow() is defined in main.js (main process).
             The renderer has no reference to it.
           -->
-          <button id="btn-add" class="btn-add" title="Add Task">
-            ＋ Add Task
-          </button>
+          <button id="btn-add" class="btn-add" title="Add Task">＋ Add Task</button>
         </div>
       </header>
 
@@ -62,17 +58,14 @@
 
         <div id="empty-state" class="empty-state" hidden>
           <span class="empty-icon">📋</span>
-          <p>No tasks here.<br/>Use <strong>File → Add Task</strong></p>
+          <p>No tasks here.<br />Use <strong>File → Add Task</strong></p>
         </div>
-
       </main>
 
       <footer class="status-bar">
         <span id="task-count">— tasks</span>
         <span class="status-note">Data owned by main.js · live via IPC</span>
       </footer>
-
     </div>
-
   </body>
 </html>
