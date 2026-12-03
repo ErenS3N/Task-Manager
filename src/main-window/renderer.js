@@ -137,7 +137,10 @@ function createTaskCard(task) {
 
   li.innerHTML = `
     <div class="task-main">
-      <span class="task-title">${escapeHtml(task.title)}</span>
+      <div class="task-copy">
+        <span class="task-title">${escapeHtml(task.title)}</span>
+        ${task.notes ? `<span class="task-notes">${escapeHtml(task.notes)}</span>` : ''}
+      </div>
       <div class="task-badges">
         <span class="badge ${PRIORITY_CLASS[task.priority]}">${task.priority}</span>
         <span class="badge ${STATUS_CLASS[task.status]}">${task.status}</span>

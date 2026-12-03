@@ -16,7 +16,7 @@
   --high:       #ef4444;
   --medium:     #f97316;
   --low:        #6b7280;
-  --task-card-height: 54px;
+  --task-card-height: 72px;
   --task-card-gap: 8px;
 }
 
@@ -182,10 +182,27 @@ html, body {
   min-width: 0;
 }
 
+.task-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
 .task-title {
   font-size: 14px;
   font-weight: 500;
-  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.task-notes {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 14px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
